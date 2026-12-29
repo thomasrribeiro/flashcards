@@ -351,6 +351,9 @@ export function showNextCard() {
 
     if (state.currentCardIndex >= state.dueCards.length) {
         // Session complete
+        state.isRevealed = false;
+        state.currentCard = null;
+        state.currentFsrsCard = null;
         studyArea.classList.add('hidden');
         sessionComplete.classList.remove('hidden');
         if (state.onComplete) {
@@ -482,8 +485,9 @@ export function revealAnswer() {
  * Grade the current card
  */
 export async function gradeCard(grade) {
-    if (!state.isRevealed || !state.currentCard) return;
+    if (!state.isRevealed || !state.currentCard || state.isGrading) return;
 
+    const session = state;
     const gradedEntry = state.dueCards[state.currentCardIndex];
 
     // Review the card
@@ -493,8 +497,16 @@ export async function gradeCard(grade) {
     console.log(`[StudySession] New due date: ${result.card.due}`);
 
     // Save updated FSRS state, with the review log for habit/analytics tracking
-    await saveReview(state.currentCard.hash, result.card, result.log);
+    session.isGrading = true;
+    try {
+        await saveReview(session.currentCard.hash, result.card, result.log);
+    } finally {
+        session.isGrading = false;
+    }
     recordReviewLocally(result.log);
+
+    // A different session may have started while this review was being saved.
+    if (session !== state) return;
 
     // Update stats and move to next card
     if (gradedEntry?.wasFresh) state.newlyIntroducedCards++;
